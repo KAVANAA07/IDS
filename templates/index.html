@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>NetGuard IDS — Intrusion Detection System</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #080c14;
+      --surface: #0d1321;
+      --surface2: #111827;
+      --border: rgba(56, 189, 248, 0.12);
+      --border-glow: rgba(56, 189, 248, 0.35);
+      --accent: #38bdf8;
+      --accent2: #818cf8;
+      --danger: #f87171;
+      --success: #34d399;
+      --text: #e2e8f0;
+      --muted: #64748b;
+      --card-bg: rgba(13, 19, 33, 0.9);
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      font-family: 'DM Sans', sans-serif;
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* animated grid background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(56,189,248,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(56,189,248,0.03) 1px, transparent 1px);
+      background-size: 48px 48px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* animated glow orbs */
+    .orb {
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(120px);
+      pointer-events: none;
+      z-index: 0;
+      animation: drift 18s ease-in-out infinite alternate;
+    }
+    .orb-1 { width: 500px; height: 500px; background: rgba(56,189,248,0.07); top: -100px; right: -100px; }
+    .orb-2 { width: 400px; height: 400px; background: rgba(129,140,248,0.06); bottom: -80px; left: -80px; animation-delay: -9s; }
+
+    @keyframes drift {
+      from { transform: translate(0, 0) scale(1); }
+      to   { transform: translate(30px, 20px) scale(1.08); }
+    }
+
+    /* ── HEADER ── */
+    header {
+      position: relative;
+      z-index: 10;
+      border-bottom: 1px solid var(--border);
+      background: rgba(8, 12, 20, 0.85);
+      backdrop-filter: blur(20px);
+      padding: 0 2rem;
+    }
+    .header-inner {
+      max-width: 1100px;
+      margin: 0 auto;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+    }
+    .logo-icon {
+      width: 36px; height: 36px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .logo-icon svg { width: 20px; height: 20px; fill: #080c14; }
+    .logo-text {
+      font-family: 'Space Mono', monospace;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      color: #fff;
+    }
+    .logo-text span { color: var(--accent); }
+    .status-badge {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 12px;
+      color: var(--success);
+      background: rgba(52, 211, 153, 0.08);
+      border: 1px solid rgba(52, 211, 153, 0.2);
+      border-radius: 100px;
+      padding: 4px 12px;
+      font-family: 'Space Mono', monospace;
+    }
+    .status-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--success);
+      animation: pulse 2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    /* ── HERO ── */
+    .hero {
+      position: relative;
+      z-index: 5;
+      text-align: center;
+      padding: 72px 2rem 56px;
+    }
+    .hero-chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-family: 'Space Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: rgba(56,189,248,0.08);
+      border: 1px solid var(--border-glow);
+      border-radius: 100px;
+      padding: 5px 14px;
+      margin-bottom: 24px;
+    }
+    h1 {
+      font-size: clamp(32px, 5vw, 56px);
+      font-weight: 600;
+      line-height: 1.15;
+      letter-spacing: -1.5px;
+      color: #fff;
+      margin-bottom: 16px;
+    }
+    h1 em {
+      font-style: normal;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .hero p {
+      font-size: 17px;
+      color: var(--muted);
+      max-width: 520px;
+      margin: 0 auto;
+      line-height: 1.7;
+    }
+
+    /* ── STATS ROW ── */
+    .stats-row {
+      position: relative; z-index: 5;
+      max-width: 700px;
+      margin: 0 auto 48px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .stat-cell {
+      background: var(--surface);
+      padding: 16px;
+      text-align: center;
+    }
+    .stat-num {
+      font-family: 'Space Mono', monospace;
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--accent);
+      display: block;
+    }
+    .stat-label {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* ── MAIN CARD ── */
+    .main-wrap {
+      position: relative; z-index: 5;
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 0 2rem 80px;
+    }
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      overflow: hidden;
+      backdrop-filter: blur(12px);
+    }
+    .card-header {
+      padding: 20px 28px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .card-title {
+      font-family: 'Space Mono', monospace;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      color: var(--text);
+    }
+    .card-title span { color: var(--muted); font-weight: 400; }
+    .terminal-dots { display: flex; gap: 7px; }
+    .dot { width: 11px; height: 11px; border-radius: 50%; }
+    .dot-r { background: #ff5f57; }
+    .dot-y { background: #febc2e; }
+    .dot-g { background: #28c840; }
+
+    /* ── FORM GRID ── */
+    .form-body { padding: 28px; }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    .form-group { display: flex; flex-direction: column; gap: 7px; }
+    .form-group.full { grid-column: 1 / -1; }
+
+    label {
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-family: 'Space Mono', monospace;
+    }
+    label .required { color: var(--accent); margin-left: 2px; }
+
+    .input-wrap { position: relative; }
+    .input-icon {
+      position: absolute;
+      left: 14px; top: 50%; transform: translateY(-50%);
+      color: var(--muted);
+      pointer-events: none;
+    }
+    .input-icon svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+    input[type="number"],
+    input[type="text"],
+    select {
+      width: 100%;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 15px;
+      padding: 11px 14px 11px 40px;
+      outline: none;
+      transition: border-color .2s, background .2s, box-shadow .2s;
+      -webkit-appearance: none;
+    }
+    input[type="number"]:hover,
+    input[type="text"]:hover,
+    select:hover {
+      border-color: var(--border-glow);
+      background: rgba(56,189,248,0.03);
+    }
+    input[type="number"]:focus,
+    input[type="text"]:focus,
+    select:focus {
+      border-color: var(--accent);
+      background: rgba(56,189,248,0.05);
+      box-shadow: 0 0 0 3px rgba(56,189,248,0.12);
+    }
+    select option { background: #0d1321; }
+
+    .hint { font-size: 11px; color: var(--muted); margin-top: 2px; font-family: 'Space Mono', monospace; }
+
+    /* divider */
+    .divider {
+      grid-column: 1 / -1;
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 4px 0;
+    }
+    .section-label {
+      grid-column: 1 / -1;
+      font-size: 11px;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-family: 'Space Mono', monospace;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .section-label::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    /* submit button */
+    .form-footer {
+      padding: 0 28px 28px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .btn-analyze {
+      flex: 1;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #080c14;
+      font-family: 'Space Mono', monospace;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      border: none;
+      border-radius: 12px;
+      padding: 14px 28px;
+      cursor: pointer;
+      transition: opacity .2s, transform .15s, box-shadow .2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+    .btn-analyze:hover { opacity: 0.88; transform: translateY(-1px); box-shadow: 0 12px 32px rgba(56,189,248,0.2); }
+    .btn-analyze:active { transform: translateY(0); }
+    .btn-analyze svg { width: 18px; height: 18px; stroke: #080c14; fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+
+    .btn-reset {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-family: 'Space Mono', monospace;
+      font-size: 13px;
+      border-radius: 12px;
+      padding: 14px 20px;
+      cursor: pointer;
+      transition: border-color .2s, color .2s;
+    }
+    .btn-reset:hover { border-color: var(--border-glow); color: var(--text); }
+
+    /* ── RESULT CARD ── */
+    .result-wrap {
+      margin-top: 20px;
+    }
+    .result-card {
+      border-radius: 16px;
+      padding: 24px 28px;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      border: 1px solid;
+      animation: slideUp .4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      position: relative;
+      overflow: hidden;
+    }
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .result-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      opacity: 0.06;
+    }
+    .result-normal {
+      background: rgba(52, 211, 153, 0.07);
+      border-color: rgba(52, 211, 153, 0.3);
+    }
+    .result-normal::before { background: var(--success); }
+    .result-attack {
+      background: rgba(248, 113, 113, 0.07);
+      border-color: rgba(248, 113, 113, 0.3);
+    }
+    .result-attack::before { background: var(--danger); }
+
+    .result-icon {
+      width: 52px; height: 52px; border-radius: 14px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .result-icon svg { width: 28px; height: 28px; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+    .result-normal .result-icon { background: rgba(52,211,153,0.12); }
+    .result-normal .result-icon svg { stroke: var(--success); }
+    .result-attack .result-icon { background: rgba(248,113,113,0.12); }
+    .result-attack .result-icon svg { stroke: var(--danger); }
+
+    .result-body { flex: 1; }
+    .result-label {
+      font-size: 11px;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      font-family: 'Space Mono', monospace;
+      margin-bottom: 4px;
+    }
+    .result-normal .result-label { color: var(--success); }
+    .result-attack .result-label { color: var(--danger); }
+    .result-title { font-size: 22px; font-weight: 600; color: #fff; margin-bottom: 4px; }
+    .result-sub { font-size: 14px; color: var(--muted); }
+
+    .result-badge {
+      font-family: 'Space Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 5px 12px;
+      border-radius: 100px;
+    }
+    .result-normal .result-badge { background: rgba(52,211,153,0.12); color: var(--success); }
+    .result-attack .result-badge { background: rgba(248,113,113,0.12); color: var(--danger); }
+
+    /* ── FOOTER ── */
+    footer {
+      position: relative; z-index: 5;
+      border-top: 1px solid var(--border);
+      padding: 20px 2rem;
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+      font-family: 'Space Mono', monospace;
+    }
+    footer span { color: var(--accent); }
+
+    @media (max-width: 600px) {
+      .form-grid { grid-template-columns: 1fr; }
+      .form-group.full { grid-column: unset; }
+      h1 { font-size: 28px; }
+      .stats-row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="orb orb-1"></div>
+<div class="orb orb-2"></div>
+
+<!-- HEADER -->
+<header>
+  <div class="header-inner">
+    <a href="/" class="logo">
+      <div class="logo-icon">
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L3 7v5c0 5.25 3.75 10.15 9 11.25C17.25 22.15 21 17.25 21 12V7L12 2z"/></svg>
+      </div>
+      <span class="logo-text">Net<span>Guard</span></span>
+    </a>
+    <div class="status-badge">
+      <span class="status-dot"></span>
+      Model Active
+    </div>
+  </div>
+</header>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="hero-chip">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M4.93 4.93a10 10 0 0 0 0 14.14"/></svg>
+    AI-Powered Network Security
+  </div>
+  <h1>Detect <em>Intrusions</em><br/>in Real Time</h1>
+  <p>Analyze network traffic patterns using our decision-tree classifier trained on the NSL-KDD dataset.</p>
+</section>
+
+<!-- STATS -->
+<div class="stats-row" style="position:relative;z-index:5;max-width:640px;margin:0 auto 48px;">
+  <div class="stat-cell">
+    <span class="stat-num">41</span>
+    <span class="stat-label">Feature Inputs</span>
+  </div>
+  <div class="stat-cell">
+    <span class="stat-num">90.00%</span>
+    <span class="stat-label">Model Accuracy</span>
+  </div>
+  <div class="stat-cell">
+    <span class="stat-num">DT</span>
+    <span class="stat-label">Classifier Type</span>
+  </div>
+</div>
+
+<!-- MAIN CARD -->
+<div class="main-wrap">
+  <div class="card">
+    <div class="card-header">
+      <div class="terminal-dots">
+        <div class="dot dot-r"></div>
+        <div class="dot dot-y"></div>
+        <div class="dot dot-g"></div>
+      </div>
+      <div class="card-title">traffic_analysis.py <span>— Input Parameters</span></div>
+      <div style="font-family:'Space Mono',monospace;font-size:11px;color:var(--muted);">v2.0</div>
+    </div>
+
+    <form method="POST" action="/predict" class="form-body" id="ids-form">
+      <div class="form-grid">
+
+        <!-- Section: Connection -->
+        <div class="section-label">Connection Info</div>
+
+        <div class="form-group">
+          <label>Duration <span class="required">*</span></label>
+          <div class="input-wrap">
+            <span class="input-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span>
+            <input type="number" name="duration" placeholder="e.g. 0" min="0" step="any" required />
+          </div>
+          <span class="hint">// seconds</span>
+        </div>
+
+        <div class="form-group">
+          <label>Source Bytes <span class="required">*</span></label>
+          <div class="input-wrap">
+            <span class="input-icon"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></span>
+            <input type="number" name="src_bytes" placeholder="e.g. 232" min="0" step="any" required />
+          </div>
+          <span class="hint">// bytes from source</span>
+        </div>
+
+        <hr class="divider"/>
+        <div class="section-label">Protocol Details</div>
+
+        <div class="form-group">
+          <label>Protocol Type <span class="required">*</span></label>
+          <div class="input-wrap">
+            <span class="input-icon"><svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg></span>
+            <select name="protocol_type" required>
+              <option value="" disabled selected>Select protocol…</option>
+              <option value="tcp">TCP</option>
+              <option value="udp">UDP</option>
+              <option value="icmp">ICMP</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Service <span class="required">*</span></label>
+          <div class="input-wrap">
+            <span class="input-icon"><svg viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg></span>
+            <select name="service" required>
+              <option value="" disabled selected>Select service…</option>
+              <option value="http">HTTP</option>
+              <option value="ftp">FTP</option>
+              <option value="smtp">SMTP</option>
+              <option value="telnet">Telnet</option>
+              <option value="private">Private</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group full">
+          <label>Connection Flag <span class="required">*</span></label>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
+            <label class="flag-option" style="cursor:pointer;">
+              <input type="radio" name="flag" value="SF" style="display:none;" required />
+              <div class="flag-btn" data-val="SF">
+                <span style="font-family:'Space Mono',monospace;font-size:13px;font-weight:700;">SF</span>
+                <span style="font-size:11px;color:var(--muted);">Normal finish</span>
+              </div>
+            </label>
+            <label class="flag-option" style="cursor:pointer;">
+              <input type="radio" name="flag" value="S0" style="display:none;" />
+              <div class="flag-btn" data-val="S0">
+                <span style="font-family:'Space Mono',monospace;font-size:13px;font-weight:700;">S0</span>
+                <span style="font-size:11px;color:var(--muted);">No response</span>
+              </div>
+            </label>
+            <label class="flag-option" style="cursor:pointer;">
+              <input type="radio" name="flag" value="REJ" style="display:none;" />
+              <div class="flag-btn" data-val="REJ">
+                <span style="font-family:'Space Mono',monospace;font-size:13px;font-weight:700;">REJ</span>
+                <span style="font-size:11px;color:var(--muted);">Rejected</span>
+              </div>
+            </label>
+          </div>
+        </div>
+
+      </div>
+    </form>
+
+    <div class="form-footer">
+      <button type="button" class="btn-reset" onclick="document.getElementById('ids-form').reset(); clearFlags();">Reset</button>
+      <button type="submit" form="ids-form" class="btn-analyze">
+        <svg viewBox="0 0 24 24"><path d="m21 21-6-6m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0z"/></svg>
+        Analyze Traffic
+      </button>
+    </div>
+
+    <!-- RESULT -->
+    {% if prediction_text %}
+    <div style="padding: 0 28px 28px;" class="result-wrap">
+      {% if prediction_text == "Normal Traffic" %}
+      <div class="result-card result-normal">
+        <div class="result-icon">
+          <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+        </div>
+        <div class="result-body">
+          <div class="result-label">Analysis Complete</div>
+          <div class="result-title">Normal Traffic</div>
+          <div class="result-sub">No intrusion patterns detected in this connection.</div>
+        </div>
+        <span class="result-badge">SAFE</span>
+      </div>
+      {% else %}
+      <div class="result-card result-attack">
+        <div class="result-icon">
+          <svg viewBox="0 0 24 24"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </div>
+        <div class="result-body">
+          <div class="result-label">Threat Detected</div>
+          <div class="result-title">Attack Detected</div>
+          <div class="result-sub">Anomalous behavior identified — potential intrusion attempt.</div>
+        </div>
+        <span class="result-badge">ALERT</span>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+
+  </div><!-- .card -->
+</div><!-- .main-wrap -->
+
+<footer>
+  Built with <span>NetGuard IDS</span> &mdash; Decision Tree Classifier &mdash; NSL-KDD Dataset
+</footer>
+
+<style>
+  .flag-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 14px 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: rgba(255,255,255,0.02);
+    transition: border-color .2s, background .2s;
+    text-align: center;
+    color: var(--text);
+  }
+  .flag-btn:hover {
+    border-color: var(--border-glow);
+    background: rgba(56,189,248,0.04);
+    cursor: pointer;
+  }
+  .flag-option input:checked + .flag-btn {
+    border-color: var(--accent);
+    background: rgba(56,189,248,0.08);
+    box-shadow: 0 0 0 3px rgba(56,189,248,0.12);
+    color: var(--accent);
+  }
+  .flag-option input:checked + .flag-btn span { color: var(--accent); }
+</style>
+
+<script>
+  function clearFlags() {
+    document.querySelectorAll('.flag-option input').forEach(r => r.checked = false);
+  }
+  document.querySelectorAll('.flag-option').forEach(opt => {
+    opt.addEventListener('click', () => {
+      document.querySelectorAll('.flag-btn').forEach(b => {
+        b.style.borderColor = '';
+        b.style.background = '';
+      });
+    });
+  });
+</script>
+
+</body>
+</html>
